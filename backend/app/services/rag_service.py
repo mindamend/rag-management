@@ -4,6 +4,13 @@ from app.services.file_service import FileService
 from app.utils.logger import logger
 import os
 from hdbcli.dbapi import IntegrityError
+from app.services.document_index_service import (
+    DocumentIndexService
+)
+from app.utils.constants import (
+    INDEX_STATUS_INDEXED,
+    INDEX_STATUS_FAILED
+)
 
 
 class RagService:
@@ -45,6 +52,24 @@ class RagService:
                 f"Content extracted successfully. Length={len(text)}"
             )
 
+            document_id = (
+                DocumentIndexService.create_document_index(
+                    folder_id=folder_id,
+                    file_name=os.path.basename(
+                        file_path
+                    ),
+                    file_type=os.path.splitext(
+                        file_path
+                    )[1],
+                    table_name=table_name,
+                    content_length=len(text)
+                )
+            )
+
+            logger.info(
+                f"Document Index Created. DOCUMENT_ID={document_id}"
+            )
+
             # Generate single embedding for complete file
             embedding = (
                 EmbeddingService.generate_embedding(
@@ -67,6 +92,7 @@ class RagService:
             sql = f"""
             INSERT INTO {table_name}
             (
+                DOCUMENT_ID,
                 FOLDER_ID,
                 FILE_NAME,
                 FILE_TYPE,
@@ -81,6 +107,7 @@ class RagService:
                 ?,
                 ?,
                 ?,
+                ?,
                 TO_REAL_VECTOR(?)
             )
             """
@@ -88,6 +115,7 @@ class RagService:
             cursor.execute(
                 sql,
                 (
+                    document_id,
                     folder_id,
                     os.path.basename(file_path),
                     os.path.splitext(file_path)[1],
@@ -98,6 +126,11 @@ class RagService:
             )
 
             conn.commit()
+
+            DocumentIndexService.update_index_status(
+                document_id,
+                INDEX_STATUS_INDEXED
+            )
 
             logger.info(
                 f"File inserted successfully into {table_name}"
@@ -117,6 +150,13 @@ class RagService:
             if conn:
                 conn.rollback()
 
+            if 'document_id' in locals():
+
+                DocumentIndexService.update_index_status(
+                    document_id,
+                    INDEX_STATUS_FAILED
+                )
+
             logger.exception(
                 f"Duplicate File Error: {str(e)}"
             )
@@ -129,6 +169,13 @@ class RagService:
 
             if conn:
                 conn.rollback()
+
+            if 'document_id' in locals():
+
+                DocumentIndexService.update_index_status(
+                    document_id,
+                    INDEX_STATUS_FAILED
+                )
 
             logger.exception(
                 f"RAG Upload Failed: {str(e)}"

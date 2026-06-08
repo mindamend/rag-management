@@ -1,6 +1,8 @@
 import axios from "axios";
 
-const API_BASE_URL = "http://127.0.0.1:5003/api";
+const API_BASE_URL = "https://rag-backend-954030357671.asia-south1.run.app/api";
+// const API_BASE_URL = "http://127.0.0.1:5004/api";
+
 
 // ===============================
 // UNSTRUCTURED ALL
